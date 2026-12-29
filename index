@@ -1,0 +1,1300 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Klassisk Kabal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+    <style>
+        /* Bruk Atkinson Hyperlegible for optimal lesbarhet for eldre */
+        body {
+            font-family: 'Atkinson Hyperlegible', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #164e32;
+            background-image: 
+                radial-gradient(circle at 50% 35%, rgba(36, 117, 74, 0.85) 0%, rgba(16, 61, 38, 0.98) 100%),
+                repeating-linear-gradient(45deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 2px, transparent 2px, transparent 4px);
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+            overflow: hidden;
+        }
+
+        /* Kort-dimensjoner skalerer responsivt og holder klassisk forhold (ca 1 : 1.38) */
+        :root {
+            --card-w: clamp(46px, 11.5vw, 112px);
+            --card-h: calc(var(--card-w) * 1.38);
+            --card-radius: clamp(6px, 1vw, 12px);
+            --gap-x: clamp(4px, 1.4vw, 18px);
+        }
+
+        @media (min-height: 760px) and (min-width: 900px) {
+            :root {
+                --card-w: clamp(92px, 10.5vw, 122px);
+            }
+        }
+
+        .board-grid {
+            display: grid;
+            grid-template-columns: repeat(7, var(--card-w));
+            gap: var(--gap-x);
+            justify-content: center;
+        }
+
+        .pile-slot {
+            width: var(--card-w);
+            height: var(--card-h);
+            border-radius: var(--card-radius);
+            border: 3px dashed rgba(255, 255, 255, 0.35);
+            background-color: rgba(0, 0, 0, 0.16);
+            position: relative;
+            box-sizing: border-box;
+            transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
+        }
+
+        .pile-slot.foundation-slot {
+            border-style: solid;
+            border-color: rgba(255, 255, 255, 0.32);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(1.6rem, 3.8vw, 3.2rem);
+            color: rgba(255, 255, 255, 0.25);
+        }
+
+        .pile-slot.stock-slot {
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-color: rgba(255, 255, 255, 0.45);
+        }
+        .pile-slot.stock-slot:hover {
+            background-color: rgba(255, 255, 255, 0.12);
+            border-color: rgba(255, 255, 255, 0.75);
+        }
+
+        /* Selve spillekortet */
+        .playing-card {
+            width: var(--card-w);
+            height: var(--card-h);
+            border-radius: var(--card-radius);
+            position: absolute;
+            top: 0;
+            left: 0;
+            box-sizing: border-box;
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            will-change: transform, top, left;
+        }
+
+        .playing-card.face-up {
+            background-color: #ffffff;
+            border: 2.5px solid #262626;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: clamp(2px, 0.45vw, 6px) clamp(3px, 0.55vw, 8px);
+        }
+
+        .playing-card.face-up:hover {
+            box-shadow: 0 5px 14px rgba(0, 0, 0, 0.48), 0 0 0 2px rgba(251, 191, 36, 0.65);
+        }
+
+        .playing-card.red {
+            color: #b91c1c; /* Dyp, tydelig rød */
+        }
+
+        .playing-card.black {
+            color: #111827; /* Kullsvart */
+        }
+
+        /* Kortets bakside */
+        .playing-card.face-down {
+            background: linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 100%);
+            border: 2.5px solid #f8fafc;
+            box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
+            background-image: 
+                repeating-linear-gradient(45deg, rgba(255,255,255,0.12) 0px, rgba(255,255,255,0.12) 4px, transparent 4px, transparent 10px),
+                repeating-linear-gradient(-45deg, rgba(255,255,255,0.12) 0px, rgba(255,255,255,0.12) 4px, transparent 4px, transparent 10px);
+        }
+
+        /* Tydelig gullramme ved valg */
+        .playing-card.selected {
+            box-shadow: 0 0 0 5px #facc15, 0 8px 20px rgba(0, 0, 0, 0.55) !important;
+            border-color: #ca8a04 !important;
+            z-index: 90 !important;
+        }
+
+        /* Hint-glød animasjon */
+        @keyframes hintPulse {
+            0%, 100% {
+                box-shadow: 0 0 0 5px #fde047, 0 0 22px 6px rgba(250, 204, 21, 0.9);
+            }
+            50% {
+                box-shadow: 0 0 0 8px #fef08a, 0 0 32px 12px rgba(250, 204, 21, 0.65);
+            }
+        }
+
+        .hint-glow {
+            animation: hintPulse 1.1s infinite ease-in-out !important;
+            border-color: #f59e0b !important;
+            z-index: 85 !important;
+        }
+
+        /* Typografi på kortet */
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            line-height: 1;
+            width: 100%;
+        }
+
+        .card-rank {
+            font-weight: 700;
+            font-size: clamp(1rem, 2.3vw, 2.15rem);
+            letter-spacing: -0.04em;
+        }
+
+        .card-suit-small {
+            font-size: clamp(0.9rem, 2.0vw, 1.85rem);
+            line-height: 1;
+        }
+
+        .card-center-suit {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(1.85rem, 4.6vw, 4.1rem);
+            line-height: 1;
+            margin-top: -4%;
+        }
+
+        .card-center-face {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+            border: 1.5px solid currentColor;
+            border-radius: 6px;
+            margin: 3px 2px 2px 2px;
+            opacity: 0.92;
+            background-color: rgba(0, 0, 0, 0.025);
+        }
+
+        .card-center-face .face-letter {
+            font-size: clamp(1.25rem, 3vw, 2.6rem);
+            font-weight: 700;
+        }
+
+        .card-center-face .face-suit {
+            font-size: clamp(1rem, 2.2vw, 1.85rem);
+        }
+
+        /* Dra-og-slipp lag */
+        .drag-layer {
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+            top: 0;
+            left: 0;
+        }
+
+        /* Konfetti ved seier */
+        @keyframes confettiFall {
+            0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(110vh) rotate(720deg); opacity: 0.9; }
+        }
+        .confetti-piece {
+            position: fixed;
+            top: 0;
+            width: 12px;
+            height: 18px;
+            z-index: 1000;
+            pointer-events: none;
+            animation: confettiFall linear forwards;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col text-white overflow-hidden">
+
+    <!-- Topp-kontrollpanel med store, tydelige knapper -->
+    <header class="w-full bg-emerald-950/90 border-b-2 border-emerald-700/80 shadow-lg px-2 sm:px-4 py-2 shrink-0 z-50">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            
+            <!-- Venstre: Knapper for spillkontroll -->
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2.5">
+                <button id="btn-new" onclick="requestNewGame()" 
+                    class="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-gray-950 font-bold text-sm sm:text-base md:text-lg px-3 sm:px-4 py-2 rounded-xl shadow-md border-2 border-amber-300 transition cursor-pointer">
+                    <span class="text-lg sm:text-xl" aria-hidden="true">🃏</span>
+                    <span>Nytt spill</span>
+                </button>
+
+                <button id="btn-undo" onclick="undoMove()" disabled
+                    class="flex items-center gap-1.5 bg-emerald-800 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-bold text-sm sm:text-base md:text-lg px-3 sm:px-4 py-2 rounded-xl shadow-md border-2 border-emerald-500/80 transition cursor-pointer">
+                    <span class="text-lg sm:text-xl" aria-hidden="true">↩️</span>
+                    <span>Angre</span>
+                </button>
+
+                <button id="btn-hint" onclick="showHint()" 
+                    class="flex items-center gap-1.5 bg-sky-700 hover:bg-sky-600 active:bg-sky-800 text-white font-bold text-sm sm:text-base md:text-lg px-3 sm:px-4 py-2 rounded-xl shadow-md border-2 border-sky-400 transition cursor-pointer">
+                    <span class="text-lg sm:text-xl" aria-hidden="true">💡</span>
+                    <span>Hint</span>
+                </button>
+
+                <button id="btn-draw-mode" onclick="toggleDrawMode()" 
+                    class="flex items-center gap-1.5 bg-emerald-800 hover:bg-emerald-700 text-white font-bold text-sm sm:text-base md:text-lg px-3 sm:px-3.5 py-2 rounded-xl shadow-md border-2 border-emerald-500/80 transition cursor-pointer">
+                    <span id="draw-mode-text">Trekk 1</span>
+                </button>
+
+                <button id="btn-sound" onclick="toggleSound()" 
+                    class="flex items-center gap-1.5 bg-emerald-800 hover:bg-emerald-700 text-white font-bold text-sm sm:text-base md:text-lg px-3 sm:px-3.5 py-2 rounded-xl shadow-md border-2 border-emerald-500/80 transition cursor-pointer"
+                    aria-label="Skru lyd av eller på">
+                    <span id="sound-icon" class="text-lg sm:text-xl">🔊</span>
+                    <span id="sound-text" class="hidden sm:inline">Lyd på</span>
+                </button>
+
+                <!-- Auto-fullfør knapp (vises kun når alle kort på bordet er snudd opp) -->
+                <button id="btn-auto-complete" onclick="startAutoComplete()" 
+                    class="hidden flex items-center gap-1.5 bg-yellow-400 hover:bg-yellow-300 text-gray-950 font-bold text-sm sm:text-base md:text-lg px-3 sm:px-4 py-2 rounded-xl shadow-lg border-2 border-white animate-pulse cursor-pointer">
+                    <span>✨</span>
+                    <span>Auto-fullfør</span>
+                </button>
+            </div>
+
+            <!-- Høyre: Teller for Trekk og Tid -->
+            <div class="flex items-center gap-3 sm:gap-5 bg-emerald-900/90 border border-emerald-600/70 rounded-xl px-3 sm:px-4 py-1.5">
+                <div class="flex items-baseline gap-1.5">
+                    <span class="text-emerald-200 text-xs sm:text-sm uppercase tracking-wide font-bold">Trekk:</span>
+                    <span id="stat-moves" class="text-white text-lg sm:text-xl md:text-2xl font-bold tabular-nums">0</span>
+                </div>
+                <div class="w-px h-5 bg-emerald-600"></div>
+                <div class="flex items-baseline gap-1.5">
+                    <span class="text-emerald-200 text-xs sm:text-sm uppercase tracking-wide font-bold">Tid:</span>
+                    <span id="stat-time" class="text-white text-lg sm:text-xl md:text-2xl font-bold tabular-nums">00:00</span>
+                </div>
+            </div>
+
+        </div>
+    </header>
+
+    <!-- Liten, vennlig hjelpelinje -->
+    <div id="status-banner" class="w-full text-center text-emerald-100/95 text-xs sm:text-sm md:text-base py-1 px-2 shrink-0 bg-black/15">
+        Trykk på et kort for å flytte det automatisk, eller dra og slipp det dit du vil.
+    </div>
+
+    <!-- Hovedområde for kabalbrettet -->
+    <main class="flex-1 w-full overflow-hidden flex flex-col items-center pt-2 sm:pt-4 px-1 sm:px-3">
+        
+        <!-- Øverste rad: Bunke (Stock), Kastebunke (Waste), mellomrom, og 4 grunnbunker (Foundations) -->
+        <section class="board-grid mb-3 sm:mb-5 shrink-0" aria-label="Øverste kortrekke">
+            <!-- Bunke (Stock) -->
+            <div id="stock" class="pile-slot stock-slot" onclick="drawFromStock()" title="Trekk kort fra bunken">
+                <span class="text-white/60 text-2xl sm:text-4xl font-bold">↻</span>
+            </div>
+
+            <!-- Kastebunke (Waste) -->
+            <div id="waste" class="pile-slot border-transparent bg-transparent"></div>
+
+            <!-- Tom plass mellom bunke og grunnbunker -->
+            <div class="pointer-events-none"></div>
+
+            <!-- 4 Grunnbunker (Hjerter, Ruter, Kløver, Spar) -->
+            <div id="foundation-0" class="pile-slot foundation-slot" data-foundation="0" onclick="handleSlotClick('foundation', 0)" title="Grunnbunke Hjerter">♥</div>
+            <div id="foundation-1" class="pile-slot foundation-slot" data-foundation="1" onclick="handleSlotClick('foundation', 1)" title="Grunnbunke Ruter">♦</div>
+            <div id="foundation-2" class="pile-slot foundation-slot" data-foundation="2" onclick="handleSlotClick('foundation', 2)" title="Grunnbunke Kløver">♣</div>
+            <div id="foundation-3" class="pile-slot foundation-slot" data-foundation="3" onclick="handleSlotClick('foundation', 3)" title="Grunnbunke Spar">♠</div>
+        </section>
+
+        <!-- Nederste rad: 7 bordkolonner (Tableau) -->
+        <section class="board-grid flex-1 relative" aria-label="Spillebordet">
+            <div id="tableau-0" class="pile-slot" data-tableau="0" onclick="handleSlotClick('tableau', 0)"></div>
+            <div id="tableau-1" class="pile-slot" data-tableau="1" onclick="handleSlotClick('tableau', 1)"></div>
+            <div id="tableau-2" class="pile-slot" data-tableau="2" onclick="handleSlotClick('tableau', 2)"></div>
+            <div id="tableau-3" class="pile-slot" data-tableau="3" onclick="handleSlotClick('tableau', 3)"></div>
+            <div id="tableau-4" class="pile-slot" data-tableau="4" onclick="handleSlotClick('tableau', 4)"></div>
+            <div id="tableau-5" class="pile-slot" data-tableau="5" onclick="handleSlotClick('tableau', 5)"></div>
+            <div id="tableau-6" class="pile-slot" data-tableau="6" onclick="handleSlotClick('tableau', 6)"></div>
+        </section>
+
+    </main>
+
+    <!-- Bekreftelsesdialog for Nytt spill (så man ikke trykker feil) -->
+    <div id="confirm-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-[200] p-4">
+        <div class="bg-emerald-950 border-4 border-amber-400 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl">
+            <div class="text-5xl mb-3">🃏</div>
+            <h2 class="text-2xl sm:text-3xl font-bold text-white mb-3">Starte nytt spill?</h2>
+            <p class="text-emerald-100 text-lg mb-6">
+                Du er i gang med en kabal. Vil du avslutte den og dele ut nye kort?
+            </p>
+            <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                <button onclick="confirmNewGame(true)" 
+                    class="bg-amber-500 hover:bg-amber-400 text-gray-950 font-bold text-lg px-6 py-3 rounded-2xl shadow-lg border-2 border-amber-300 cursor-pointer">
+                    Ja, nytt spill
+                </button>
+                <button onclick="confirmNewGame(false)" 
+                    class="bg-emerald-800 hover:bg-emerald-700 text-white font-bold text-lg px-6 py-3 rounded-2xl shadow-lg border-2 border-emerald-500 cursor-pointer">
+                    Nei, fortsett
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Seiersmelding -->
+    <div id="win-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-[210] p-4">
+        <div class="bg-emerald-950 border-4 border-yellow-400 rounded-3xl p-6 sm:p-10 max-w-lg w-full text-center shadow-2xl">
+            <div class="text-6xl mb-3">🎉🏆🎉</div>
+            <h2 class="text-3xl sm:text-4xl font-bold text-yellow-300 mb-3">Gratulerer!</h2>
+            <p class="text-white text-xl sm:text-2xl mb-6">Du la opp kabalen!</p>
+            <div class="bg-emerald-900/90 border border-emerald-600 rounded-2xl p-4 mb-6 flex justify-around text-lg sm:text-xl">
+                <div>
+                    <div class="text-emerald-200 text-sm uppercase font-bold">Trekk</div>
+                    <div id="win-moves" class="font-bold text-2xl">0</div>
+                </div>
+                <div class="w-px bg-emerald-600"></div>
+                <div>
+                    <div class="text-emerald-200 text-sm uppercase font-bold">Tid</div>
+                    <div id="win-time" class="font-bold text-2xl">00:00</div>
+                </div>
+            </div>
+            <button onclick="startNewGame()" 
+                class="bg-amber-500 hover:bg-amber-400 text-gray-950 font-bold text-xl px-8 py-4 rounded-2xl shadow-xl border-2 border-amber-200 cursor-pointer">
+                Spill en ny runde
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================================
+           KLASSISK KABAL (KLONDIKE) - TILPASSET ELDRE BRUKERE
+           Alt av logikk, lyder, klikk-for-å-flytte og dra-og-slipp
+           ========================================================= */
+
+        // Farger og norske kortnavn
+        const SUITS = [
+            { id: 'hearts',   symbol: '♥', color: 'red',   name: 'Hjerter' },
+            { id: 'diamonds', symbol: '♦', color: 'red',   name: 'Ruter' },
+            { id: 'clubs',    symbol: '♣', color: 'black', name: 'Kløver' },
+            { id: 'spades',   symbol: '♠', color: 'black', name: 'Spar' }
+        ];
+
+        // 1=E (Ess), 11=Kn (Knekt), 12=D (Dame), 13=K (Konge)
+        function rankLabel(rank) {
+            if (rank === 1)  return 'E';
+            if (rank === 11) return 'Kn';
+            if (rank === 12) return 'D';
+            if (rank === 13) return 'K';
+            return String(rank);
+        }
+
+        // Spilltilstand
+        let stock = [];
+        let waste = [];
+        let foundations = [[], [], [], []];
+        let tableau = [[], [], [], [], [], [], []];
+
+        let historyStack = [];
+        let drawMode = 1; // 1 = Trekk 1 (enklest), 3 = Trekk 3
+        let moves = 0;
+        let secondsElapsed = 0;
+        let timerInterval = null;
+        let gameWon = false;
+        let soundEnabled = true;
+        let isAutoCompleting = false;
+
+        // Valgt kort (for klikk-for-å-flytte)
+        let selected = null; // { zone: 'waste'|'tableau'|'foundation', pileIndex: number, cardIndex: number }
+        // Aktivt hint
+        let activeHint = null; // { from: {...}, to: {...} }
+
+        // Dra-og-slipp tilstand
+        let dragState = null;
+
+        // Web Audio API for subtile, hyggelige kortlyder
+        let audioCtx = null;
+        function ensureAudio() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioContextClass) audioCtx = new AudioContextClass();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => {});
+            }
+        }
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            try {
+                ensureAudio();
+                if (!audioCtx) return;
+                const now = audioCtx.currentTime;
+
+                if (type === 'card') {
+                    // Myk kort-lyd
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(260, now);
+                    osc.frequency.exponentialRampToValueAtTime(110, now + 0.07);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.085);
+                } else if (type === 'foundation') {
+                    // Hyggelig liten tone når kort legges på grunnbunke
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(523.25, now);
+                    osc.frequency.exponentialRampToValueAtTime(659.25, now + 0.12);
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.19);
+                } else if (type === 'flip') {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(320, now);
+                    osc.frequency.exponentialRampToValueAtTime(420, now + 0.06);
+                    gain.gain.setValueAtTime(0.05, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.075);
+                } else if (type === 'error') {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(190, now);
+                    gain.gain.setValueAtTime(0.06, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.13);
+                } else if (type === 'win') {
+                    const notes = [523.25, 659.25, 783.99, 1046.5];
+                    notes.forEach((freq, idx) => {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+                        gain.gain.setValueAtTime(0.11, now + idx * 0.14);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.45);
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start(now + idx * 0.14);
+                        osc.stop(now + idx * 0.14 + 0.46);
+                    });
+                }
+            } catch (e) {
+                // Ignorer lyd-feil stille
+            }
+        }
+
+        function setStatus(msg) {
+            const el = document.getElementById('status-banner');
+            if (el) el.textContent = msg;
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
+            document.getElementById('sound-text').textContent = soundEnabled ? 'Lyd på' : 'Lyd av';
+            if (soundEnabled) playSound('flip');
+        }
+
+        function toggleDrawMode() {
+            drawMode = drawMode === 1 ? 3 : 1;
+            document.getElementById('draw-mode-text').textContent = `Trekk ${drawMode}`;
+            setStatus(drawMode === 1 
+                ? 'Du trekker nå 1 kort av gangen (enklest).' 
+                : 'Du trekker nå 3 kort av gangen.');
+            playSound('flip');
+        }
+
+        // Hjelpefunksjoner for spilltilstand og Angre
+        function cloneState() {
+            return {
+                stock: stock.map(c => ({ ...c })),
+                waste: waste.map(c => ({ ...c })),
+                foundations: foundations.map(p => p.map(c => ({ ...c }))),
+                tableau: tableau.map(p => p.map(c => ({ ...c }))),
+                moves: moves
+            };
+        }
+
+        function saveHistory() {
+            historyStack.push(cloneState());
+            updateUndoButton();
+        }
+
+        function updateUndoButton() {
+            const btn = document.getElementById('btn-undo');
+            btn.disabled = historyStack.length === 0 || isAutoCompleting;
+        }
+
+        function undoMove() {
+            if (historyStack.length === 0 || isAutoCompleting) return;
+            const prev = historyStack.pop();
+            stock = prev.stock;
+            waste = prev.waste;
+            foundations = prev.foundations;
+            tableau = prev.tableau;
+            moves = prev.moves;
+            selected = null;
+            activeHint = null;
+            gameWon = false;
+            document.getElementById('win-modal').classList.add('hidden');
+            playSound('card');
+            setStatus('Forrige trekk ble angret.');
+            updateStats();
+            updateUndoButton();
+            render();
+        }
+
+        // Tidsmåler
+        function startTimer() {
+            stopTimer();
+            timerInterval = setInterval(() => {
+                if (!gameWon) {
+                    secondsElapsed++;
+                    updateTimeDisplay();
+                }
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+        }
+
+        function formatTime(sec) {
+            const m = Math.floor(sec / 60);
+            const s = sec % 60;
+            return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        }
+
+        function updateTimeDisplay() {
+            document.getElementById('stat-time').textContent = formatTime(secondsElapsed);
+        }
+
+        function updateStats() {
+            document.getElementById('stat-moves').textContent = moves;
+            updateTimeDisplay();
+        }
+
+        // Opprett og stokk kortstokk
+        function createDeck() {
+            const deck = [];
+            let idCounter = 0;
+            for (const suit of SUITS) {
+                for (let rank = 1; rank <= 13; rank++) {
+                    deck.push({
+                        id: `card-${idCounter++}`,
+                        suit: suit.id,
+                        symbol: suit.symbol,
+                        color: suit.color,
+                        rank: rank,
+                        faceUp: false
+                    });
+                }
+            }
+            // Fisher-Yates stokking
+            for (let i = deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [deck[i], deck[j]] = [deck[j], deck[i]];
+            }
+            return deck;
+        }
+
+        function requestNewGame() {
+            if (moves > 0 && !gameWon) {
+                document.getElementById('confirm-modal').classList.remove('hidden');
+            } else {
+                startNewGame();
+            }
+        }
+
+        function confirmNewGame(yes) {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            if (yes) startNewGame();
+        }
+
+        function startNewGame() {
+            document.getElementById('win-modal').classList.add('hidden');
+            document.getElementById('confirm-modal').classList.add('hidden');
+            document.querySelectorAll('.confetti-piece').forEach(el => el.remove());
+
+            const deck = createDeck();
+            stock = [];
+            waste = [];
+            foundations = [[], [], [], []];
+            tableau = [[], [], [], [], [], [], []];
+            historyStack = [];
+            selected = null;
+            activeHint = null;
+            moves = 0;
+            secondsElapsed = 0;
+            gameWon = false;
+            isAutoCompleting = false;
+
+            // Del ut til de 7 bordkolonnene
+            for (let col = 0; col < 7; col++) {
+                for (let row = 0; row <= col; row++) {
+                    const card = deck.pop();
+                    card.faceUp = (row === col);
+                    tableau[col].push(card);
+                }
+            }
+            // Resten går i bunken
+            stock = deck;
+
+            setStatus('Trykk på et kort for å flytte det automatisk, eller dra og slipp det dit du vil.');
+            updateStats();
+            updateUndoButton();
+            startTimer();
+            playSound('card');
+            render();
+        }
+
+        // Regelsjekk
+        function canPlaceOnFoundation(card, fIdx) {
+            const pile = foundations[fIdx];
+            if (pile.length === 0) {
+                return card.rank === 1; // Bare Ess på tom grunnbunke
+            }
+            const top = pile[pile.length - 1];
+            return top.suit === card.suit && card.rank === top.rank + 1;
+        }
+
+        function canPlaceOnTableau(card, tIdx) {
+            const pile = tableau[tIdx];
+            if (pile.length === 0) {
+                return card.rank === 13; // Bare Konge på tom kolonne
+            }
+            const top = pile[pile.length - 1];
+            return top.faceUp && top.color !== card.color && card.rank === top.rank - 1;
+        }
+
+        // Hent kort fra bunke
+        function drawFromStock() {
+            if (isAutoCompleting || gameWon) return;
+            selected = null;
+            activeHint = null;
+            saveHistory();
+
+            if (stock.length > 0) {
+                const count = Math.min(drawMode, stock.length);
+                for (let i = 0; i < count; i++) {
+                    const card = stock.pop();
+                    card.faceUp = true;
+                    waste.push(card);
+                }
+                moves++;
+                playSound('card');
+                setStatus(count === 1 ? 'Du trakk et nytt kort.' : `Du trakk ${count} nye kort.`);
+            } else if (waste.length > 0) {
+                // Snu kastebunken tilbake til trekkebunken
+                while (waste.length > 0) {
+                    const card = waste.pop();
+                    card.faceUp = false;
+                    stock.push(card);
+                }
+                moves++;
+                playSound('flip');
+                setStatus('Kastebunken ble snudd tilbake.');
+            } else {
+                historyStack.pop(); // Ingen endring
+            }
+            updateStats();
+            updateUndoButton();
+            render();
+        }
+
+        // Utfør et trekk
+        function executeMove(from, to) {
+            saveHistory();
+            let cardsToMove = [];
+
+            if (from.zone === 'waste') {
+                cardsToMove = [waste.pop()];
+            } else if (from.zone === 'foundation') {
+                cardsToMove = [foundations[from.pileIndex].pop()];
+            } else if (from.zone === 'tableau') {
+                const pile = tableau[from.pileIndex];
+                cardsToMove = pile.splice(from.cardIndex);
+                // Snu øverste gjenværende kort
+                if (pile.length > 0 && !pile[pile.length - 1].faceUp) {
+                    pile[pile.length - 1].faceUp = true;
+                    playSound('flip');
+                }
+            }
+
+            if (to.zone === 'foundation') {
+                foundations[to.pileIndex].push(...cardsToMove);
+                playSound('foundation');
+            } else if (to.zone === 'tableau') {
+                tableau[to.pileIndex].push(...cardsToMove);
+                playSound('card');
+            }
+
+            moves++;
+            selected = null;
+            activeHint = null;
+            updateStats();
+            updateUndoButton();
+            render();
+            checkWinAndAutoComplete();
+        }
+
+        // Finn beste automatiske trekk for et kort / en bunke (klikk-for-å-flytte)
+        function findBestDestination(from) {
+            let movingCards = [];
+            if (from.zone === 'waste') {
+                if (waste.length === 0) return null;
+                movingCards = [waste[waste.length - 1]];
+            } else if (from.zone === 'foundation') {
+                const pile = foundations[from.pileIndex];
+                if (pile.length === 0) return null;
+                movingCards = [pile[pile.length - 1]];
+            } else if (from.zone === 'tableau') {
+                movingCards = tableau[from.pileIndex].slice(from.cardIndex);
+            }
+            if (movingCards.length === 0) return null;
+            const leadCard = movingCards[0];
+
+            // 1. Prøv grunnbunke først (hvis bare ett kort flyttes)
+            if (movingCards.length === 1 && from.zone !== 'foundation') {
+                for (let f = 0; f < 4; f++) {
+                    if (canPlaceOnFoundation(leadCard, f)) {
+                        return { zone: 'foundation', pileIndex: f };
+                    }
+                }
+            }
+
+            // 2. Prøv bordkolonner (prioriter ikke-tom kolonne først)
+            let emptyCol = -1;
+            for (let t = 0; t < 7; t++) {
+                if (from.zone === 'tableau' && from.pileIndex === t) continue;
+                if (canPlaceOnTableau(leadCard, t)) {
+                    if (tableau[t].length > 0) {
+                        return { zone: 'tableau', pileIndex: t };
+                    } else if (emptyCol === -1) {
+                        emptyCol = t;
+                    }
+                }
+            }
+            if (emptyCol !== -1) {
+                // Ikke flytt en Konge som allerede ligger nederst i en annen kolonne til en ny tom kolonne
+                if (!(from.zone === 'tableau' && from.cardIndex === 0 && leadCard.rank === 13)) {
+                    return { zone: 'tableau', pileIndex: emptyCol };
+                }
+            }
+
+            return null;
+        }
+
+        // Klikk på et kort
+        function handleCardClick(zone, pileIndex, cardIndex) {
+            if (isAutoCompleting || gameWon) return;
+
+            // Hvis et annet kort allerede er valgt, sjekk om dette kortet er et gyldig mål
+            if (selected) {
+                const isSame = selected.zone === zone && selected.pileIndex === pileIndex && selected.cardIndex === cardIndex;
+                if (isSame) {
+                    // Trykker på samme kort igjen -> fjern markering
+                    selected = null;
+                    render();
+                    return;
+                }
+
+                // Prøv å legge valgt kort oppå kolonnen vi klikket på
+                const selLead = getCardAt(selected);
+                if (selLead && zone === 'tableau' && canPlaceOnTableau(selLead, pileIndex)) {
+                    executeMove(selected, { zone: 'tableau', pileIndex });
+                    return;
+                }
+                if (selLead && zone === 'foundation' && isSingleCardSelection(selected) && canPlaceOnFoundation(selLead, pileIndex)) {
+                    executeMove(selected, { zone: 'foundation', pileIndex });
+                    return;
+                }
+            }
+
+            // Ingen gyldig sammenslåing -> prøv ett-klikks auto-flytt for kortet vi trykket på!
+            const from = { zone, pileIndex, cardIndex };
+            const bestDest = findBestDestination(from);
+            if (bestDest) {
+                executeMove(from, bestDest);
+                setStatus('Kortet ble flyttet.');
+            } else {
+                // Hvis det ikke kan flyttes automatisk, velg det med gullramme så brukeren ser det tydelig
+                selected = from;
+                playSound('error');
+                setStatus('Det kortet har ingen åpenbar plass akkurat nå. Prøv et annet eller bruk Hint.');
+                render();
+            }
+        }
+
+        // Klikk på tom plass / grunnbunke-slot
+        function handleSlotClick(zone, pileIndex) {
+            if (isAutoCompleting || gameWon) return;
+            if (!selected) return;
+
+            const selLead = getCardAt(selected);
+            if (!selLead) return;
+
+            if (zone === 'foundation' && isSingleCardSelection(selected) && canPlaceOnFoundation(selLead, pileIndex)) {
+                executeMove(selected, { zone: 'foundation', pileIndex });
+            } else if (zone === 'tableau' && canPlaceOnTableau(selLead, pileIndex)) {
+                executeMove(selected, { zone: 'tableau', pileIndex });
+            }
+        }
+
+        function getCardAt(loc) {
+            if (loc.zone === 'waste') return waste[waste.length - 1] || null;
+            if (loc.zone === 'foundation') return foundations[loc.pileIndex][foundations[loc.pileIndex].length - 1] || null;
+            if (loc.zone === 'tableau') return tableau[loc.pileIndex][loc.cardIndex] || null;
+            return null;
+        }
+
+        function isSingleCardSelection(loc) {
+            if (loc.zone !== 'tableau') return true;
+            return loc.cardIndex === tableau[loc.pileIndex].length - 1;
+        }
+
+        /* =========================================================
+           HINT-FUNKSJON
+           ========================================================= */
+        function showHint() {
+            if (isAutoCompleting || gameWon) return;
+            selected = null;
+            activeHint = findSmartHint();
+
+            if (activeHint) {
+                playSound('flip');
+                if (activeHint.from.zone === 'stock') {
+                    setStatus('Tips: Prøv å trekke et nytt kort fra bunken øverst til venstre.');
+                } else {
+                    setStatus('Tips: Se det gull-lysende kortet og hvor det kan legges!');
+                }
+                render();
+            } else {
+                playSound('error');
+                setStatus('Finner ingen flere opplagte trekk akkurat nå. Prøv å angre eller starte nytt spill.');
+            }
+        }
+
+        function findSmartHint() {
+            // 1. Sjekk om øverste kort i kastebunken eller bordet kan legges på grunnbunke
+            if (waste.length > 0) {
+                const wCard = waste[waste.length - 1];
+                for (let f = 0; f < 4; f++) {
+                    if (canPlaceOnFoundation(wCard, f)) {
+                        return { from: { zone: 'waste', pileIndex: 0, cardIndex: waste.length - 1 }, to: { zone: 'foundation', pileIndex: f } };
+                    }
+                }
+            }
+            for (let t = 0; t < 7; t++) {
+                const pile = tableau[t];
+                if (pile.length > 0) {
+                    const top = pile[pile.length - 1];
+                    for (let f = 0; f < 4; f++) {
+                        if (canPlaceOnFoundation(top, f)) {
+                            return { from: { zone: 'tableau', pileIndex: t, cardIndex: pile.length - 1 }, to: { zone: 'foundation', pileIndex: f } };
+                        }
+                    }
+                }
+            }
+
+            // 2. Sjekk om et kort på bordet kan flyttes til en annen kolonne for å snu et skjult kort
+            for (let t = 0; t < 7; t++) {
+                const pile = tableau[t];
+                for (let c = 0; c < pile.length; c++) {
+                    if (!pile[c].faceUp) continue;
+                    // Bare foreslå hvis det avslører et skjult kort eller frigjør en kolonne
+                    const exposesHidden = (c > 0 && !pile[c - 1].faceUp);
+                    const clearsNonKingCol = (c === 0 && pile[c].rank !== 13);
+                    if (!exposesHidden && !clearsNonKingCol) continue;
+
+                    for (let dest = 0; dest < 7; dest++) {
+                        if (dest === t) continue;
+                        if (canPlaceOnTableau(pile[c], dest)) {
+                            return { from: { zone: 'tableau', pileIndex: t, cardIndex: c }, to: { zone: 'tableau', pileIndex: dest } };
+                        }
+                    }
+                }
+            }
+
+            // 3. Sjekk om kastebunken kan legges på bordet
+            if (waste.length > 0) {
+                const wCard = waste[waste.length - 1];
+                for (let dest = 0; dest < 7; dest++) {
+                    if (canPlaceOnTableau(wCard, dest)) {
+                        return { from: { zone: 'waste', pileIndex: 0, cardIndex: waste.length - 1 }, to: { zone: 'tableau', pileIndex: dest } };
+                    }
+                }
+            }
+
+            // 4. Hvis bunke eller kastebunke har kort, foreslå å trekke
+            if (stock.length > 0 || waste.length > 0) {
+                return { from: { zone: 'stock' }, to: null };
+            }
+
+            return null;
+        }
+
+        /* =========================================================
+           AUTO-FULLFØR & SEIER
+           ========================================================= */
+        function canAutoComplete() {
+            if (gameWon) return false;
+            if (stock.length > 0 || waste.length > 0) return false;
+            for (let t = 0; t < 7; t++) {
+                for (const card of tableau[t]) {
+                    if (!card.faceUp) return false;
+                }
+            }
+            return true;
+        }
+
+        function checkWinAndAutoComplete() {
+            const totalFoundation = foundations.reduce((acc, p) => acc + p.length, 0);
+            if (totalFoundation === 52) {
+                gameWon = true;
+                isAutoCompleting = false;
+                stopTimer();
+                document.getElementById('btn-auto-complete').classList.add('hidden');
+                document.getElementById('win-moves').textContent = moves;
+                document.getElementById('win-time').textContent = formatTime(secondsElapsed);
+                document.getElementById('win-modal').classList.remove('hidden');
+                playSound('win');
+                launchConfetti();
+                return;
+            }
+
+            const autoBtn = document.getElementById('btn-auto-complete');
+            if (canAutoComplete() && !isAutoCompleting) {
+                autoBtn.classList.remove('hidden');
+                setStatus('Alle kortene er snudd! Trykk på «Auto-fullfør» for å legge opp resten.');
+            } else {
+                autoBtn.classList.add('hidden');
+            }
+        }
+
+        function startAutoComplete() {
+            if (isAutoCompleting || gameWon) return;
+            isAutoCompleting = true;
+            document.getElementById('btn-auto-complete').classList.add('hidden');
+            updateUndoButton();
+            autoStep();
+        }
+
+        function autoStep() {
+            if (gameWon) return;
+            for (let t = 0; t < 7; t++) {
+                const pile = tableau[t];
+                if (pile.length === 0) continue;
+                const top = pile[pile.length - 1];
+                for (let f = 0; f < 4; f++) {
+                    if (canPlaceOnFoundation(top, f)) {
+                        foundations[f].push(pile.pop());
+                        moves++;
+                        playSound('foundation');
+                        updateStats();
+                        render();
+                        checkWinAndAutoComplete();
+                        if (!gameWon) setTimeout(autoStep, 110);
+                        return;
+                    }
+                }
+            }
+            isAutoCompleting = false;
+            updateUndoButton();
+        }
+
+        function launchConfetti() {
+            const colors = ['#facc15', '#ef4444', '#3b82f6', '#22c55e', '#f97316', '#ffffff'];
+            for (let i = 0; i < 60; i++) {
+                const piece = document.createElement('div');
+                piece.className = 'confetti-piece';
+                piece.style.left = `${Math.random() * 100}vw`;
+                piece.style.backgroundColor = colors[i % colors.length];
+                piece.style.animationDuration = `${2.4 + Math.random() * 2.5}s`;
+                piece.style.animationDelay = `${Math.random() * 0.8}s`;
+                piece.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+                document.body.appendChild(piece);
+            }
+        }
+
+        /* =========================================================
+           DRA-OG-SLIPP (Mus & Berøring / Touch)
+           ========================================================= */
+        function setupPointerDrag(el, zone, pileIndex, cardIndex) {
+            el.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0 && e.pointerType === 'mouse') return;
+                if (isAutoCompleting || gameWon) return;
+
+                const startX = e.clientX;
+                const startY = e.clientY;
+                let dragging = false;
+                let dragLayer = null;
+                let offsetX = 0;
+                let offsetY = 0;
+
+                const rect = el.getBoundingClientRect();
+                offsetX = startX - rect.left;
+                offsetY = startY - rect.top;
+
+                const onPointerMove = (moveEvent) => {
+                    const dx = moveEvent.clientX - startX;
+                    const dy = moveEvent.clientY - startY;
+                    if (!dragging && Math.hypot(dx, dy) > 8) {
+                        dragging = true;
+                        selected = null;
+                        activeHint = null;
+
+                        // Lag et flytende lag med kortene som dras
+                        dragLayer = document.createElement('div');
+                        dragLayer.className = 'drag-layer';
+                        let moving = [];
+                        if (zone === 'tableau') {
+                            moving = tableau[pileIndex].slice(cardIndex);
+                        } else if (zone === 'waste') {
+                            moving = [waste[waste.length - 1]];
+                        } else if (zone === 'foundation') {
+                            moving = [foundations[pileIndex][foundations[pileIndex].length - 1]];
+                        }
+
+                        moving.forEach((c, idx) => {
+                            const cEl = createCardElement(c, zone, pileIndex, cardIndex + idx, false);
+                            cEl.style.top = `${idx * 28}px`;
+                            cEl.style.boxShadow = '0 10px 25px rgba(0,0,0,0.5)';
+                            dragLayer.appendChild(cEl);
+                        });
+                        document.body.appendChild(dragLayer);
+                        el.style.opacity = '0.35';
+                    }
+
+                    if (dragging && dragLayer) {
+                        dragLayer.style.left = `${moveEvent.clientX - offsetX}px`;
+                        dragLayer.style.top = `${moveEvent.clientY - offsetY}px`;
+                    }
+                };
+
+                const onPointerUp = (upEvent) => {
+                    window.removeEventListener('pointermove', onPointerMove);
+                    window.removeEventListener('pointerup', onPointerUp);
+                    window.removeEventListener('pointercancel', onPointerUp);
+
+                    if (dragging) {
+                        if (dragLayer) dragLayer.remove();
+                        el.style.opacity = '1';
+
+                        const dropTarget = findDropTarget(upEvent.clientX, upEvent.clientY, zone, pileIndex, cardIndex);
+                        if (dropTarget) {
+                            executeMove({ zone, pileIndex, cardIndex }, dropTarget);
+                        } else {
+                            render();
+                        }
+                    } else {
+                        // Det var et vanlig klikk/trykk!
+                        handleCardClick(zone, pileIndex, cardIndex);
+                    }
+                };
+
+                window.addEventListener('pointermove', onPointerMove);
+                window.addEventListener('pointerup', onPointerUp);
+                window.addEventListener('pointercancel', onPointerUp);
+            });
+        }
+
+        function findDropTarget(x, y, fromZone, fromPile, fromCardIdx) {
+            const leadCard = getCardAt({ zone: fromZone, pileIndex: fromPile, cardIndex: fromCardIdx });
+            if (!leadCard) return null;
+            const isSingle = isSingleCardSelection({ zone: fromZone, pileIndex: fromPile, cardIndex: fromCardIdx });
+
+            // Sjekk grunnbunker
+            if (isSingle) {
+                for (let f = 0; f < 4; f++) {
+                    const slot = document.getElementById(`foundation-${f}`);
+                    const r = slot.getBoundingClientRect();
+                    if (x >= r.left - 12 && x <= r.right + 12 && y >= r.top - 12 && y <= r.bottom + 12) {
+                        if (canPlaceOnFoundation(leadCard, f)) {
+                            return { zone: 'foundation', pileIndex: f };
+                        }
+                    }
+                }
+            }
+
+            // Sjekk bordkolonner
+            for (let t = 0; t < 7; t++) {
+                if (fromZone === 'tableau' && fromPile === t) continue;
+                const slot = document.getElementById(`tableau-${t}`);
+                const r = slot.getBoundingClientRect();
+                if (x >= r.left - 10 && x <= r.right + 10 && y >= r.top - 10 && y <= window.innerHeight) {
+                    if (canPlaceOnTableau(leadCard, t)) {
+                        return { zone: 'tableau', pileIndex: t };
+                    }
+                }
+            }
+            return null;
+        }
+
+        /* =========================================================
+           TEGNING (RENDERING) AV KORTENE
+           ========================================================= */
+        function createCardElement(card, zone, pileIndex, cardIndex, interactive = true) {
+            const el = document.createElement('div');
+            el.className = `playing-card ${card.faceUp ? `face-up ${card.color}` : 'face-down'}`;
+
+            // Marker hvis valgt
+            if (selected && selected.zone === zone && selected.pileIndex === pileIndex) {
+                if (zone === 'tableau' && cardIndex >= selected.cardIndex) {
+                    el.classList.add('selected');
+                } else if (zone !== 'tableau' && cardIndex === selected.cardIndex) {
+                    el.classList.add('selected');
+                }
+            }
+
+            // Marker hvis aktivt hint
+            if (activeHint && activeHint.from && activeHint.from.zone === zone && activeHint.from.pileIndex === pileIndex) {
+                if (zone === 'tableau' && cardIndex >= activeHint.from.cardIndex) {
+                    el.classList.add('hint-glow');
+                } else if (zone !== 'tableau') {
+                    el.classList.add('hint-glow');
+                }
+            }
+
+            if (card.faceUp) {
+                const label = rankLabel(card.rank);
+                const isFaceCard = card.rank >= 11;
+
+                el.innerHTML = `
+                    <div class="card-header">
+                        <span class="card-rank">${label}</span>
+                        <span class="card-suit-small">${card.symbol}</span>
+                    </div>
+                    ${isFaceCard 
+                        ? `<div class="card-center-face"><span class="face-letter">${label}</span><span class="face-suit">${card.symbol}</span></div>`
+                        : `<div class="card-center-suit">${card.symbol}</div>`
+                    }
+                `;
+
+                if (interactive) {
+                    setupPointerDrag(el, zone, pileIndex, cardIndex);
+                }
+            }
+
+            return el;
+        }
+
+        function render() {
+            // 1. Bunke (Stock)
+            const stockEl = document.getElementById('stock');
+            stockEl.innerHTML = '';
+            stockEl.classList.remove('hint-glow');
+            if (activeHint && activeHint.from && activeHint.from.zone === 'stock') {
+                stockEl.classList.add('hint-glow');
+            }
+            if (stock.length > 0) {
+                const back = document.createElement('div');
+                back.className = 'playing-card face-down flex items-center justify-center';
+                const badge = document.createElement('span');
+                badge.className = 'bg-black/45 text-white text-xs sm:text-sm font-bold px-2 py-0.5 rounded-full';
+                badge.textContent = stock.length;
+                back.appendChild(badge);
+                stockEl.appendChild(back);
+            } else {
+                const icon = document.createElement('span');
+                icon.className = 'text-white/70 text-3xl sm:text-4xl font-bold';
+                icon.textContent = '↻';
+                stockEl.appendChild(icon);
+            }
+
+            // 2. Kastebunke (Waste)
+            const wasteEl = document.getElementById('waste');
+            wasteEl.innerHTML = '';
+            const visibleCount = drawMode === 3 ? Math.min(3, waste.length) : Math.min(1, waste.length);
+            const startIdx = waste.length - visibleCount;
+            for (let i = 0; i < visibleCount; i++) {
+                const actualIdx = startIdx + i;
+                const card = waste[actualIdx];
+                const isTop = actualIdx === waste.length - 1;
+                const el = createCardElement(card, 'waste', 0, actualIdx, isTop);
+                el.style.left = `${i * (window.innerWidth < 640 ? 14 : 22)}px`;
+                el.style.zIndex = i + 1;
+                wasteEl.appendChild(el);
+            }
+
+            // 3. Grunnbunker (Foundations)
+            const suitSymbols = ['♥', '♦', '♣', '♠'];
+            for (let f = 0; f < 4; f++) {
+                const fEl = document.getElementById(`foundation-${f}`);
+                fEl.innerHTML = suitSymbols[f];
+                fEl.classList.remove('hint-glow');
+                if (activeHint && activeHint.to && activeHint.to.zone === 'foundation' && activeHint.to.pileIndex === f) {
+                    fEl.classList.add('hint-glow');
+                }
+                const pile = foundations[f];
+                if (pile.length > 0) {
+                    const topIdx = pile.length - 1;
+                    const el = createCardElement(pile[topIdx], 'foundation', f, topIdx, true);
+                    fEl.appendChild(el);
+                }
+            }
+
+            // 4. Bordkolonner (Tableau)
+            const downOffset = window.innerHeight < 700 ? 12 : 16;
+            const upOffset = window.innerHeight < 700 ? 28 : 38;
+
+            for (let t = 0; t < 7; t++) {
+                const tEl = document.getElementById(`tableau-${t}`);
+                tEl.innerHTML = '';
+                tEl.classList.remove('hint-glow');
+                if (activeHint && activeHint.to && activeHint.to.zone === 'tableau' && activeHint.to.pileIndex === t && tableau[t].length === 0) {
+                    tEl.classList.add('hint-glow');
+                }
+
+                const pile = tableau[t];
+                let currentY = 0;
+                for (let c = 0; c < pile.length; c++) {
+                    const card = pile[c];
+                    const el = createCardElement(card, 'tableau', t, c, card.faceUp);
+                    el.style.top = `${currentY}px`;
+                    el.style.zIndex = c + 1;
+
+                    // Lys opp øverste målkort ved hint
+                    if (activeHint && activeHint.to && activeHint.to.zone === 'tableau' && activeHint.to.pileIndex === t && c === pile.length - 1) {
+                        el.classList.add('hint-glow');
+                    }
+
+                    tEl.appendChild(el);
+                    currentY += card.faceUp ? upOffset : downOffset;
+                }
+            }
+        }
+
+        // Start spillet automatisk når siden lastes
+        window.addEventListener('resize', () => render());
+        window.onload = function () {
+            startNewGame();
+        };
+    </script>
+</body>
+</html>
